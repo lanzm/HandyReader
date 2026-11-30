@@ -419,7 +419,7 @@ export function useParagraphDeck(storyRef: { value: Story }) {
     }
   }
 
-  function onDetailScroll(e: any) {
+  function onDetailScroll(e: { detail?: { scrollTop?: number } }) {
     detailScrollTop.value = e.detail?.scrollTop ?? 0;
   }
 

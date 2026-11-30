@@ -191,9 +191,13 @@ onLoad(() => {
   applyBookshelfNavTheme(false);
 });
 
+let renderTimer: ReturnType<typeof setTimeout> | null = null;
+let navTimer: ReturnType<typeof setTimeout> | null = null;
+
 onMounted(() => {
-  // 延后至转场滑动动画（约 300ms）平滑结束之后再挂载全量 25 本书，确保入场 60fps 不掉帧
-  setTimeout(() => {
+  // 延后至转场滑动动画（约 300ms）平滑结束之后再挂载全量书库，确保入场 60fps 不掉帧
+  renderTimer = setTimeout(() => {
+    renderTimer = null;
     renderLimit.value = 999;
   }, 350);
 });
@@ -205,6 +209,14 @@ onShow(() => {
 });
 
 onUnmounted(() => {
+  if (renderTimer) {
+    clearTimeout(renderTimer);
+    renderTimer = null;
+  }
+  if (navTimer) {
+    clearTimeout(navTimer);
+    navTimer = null;
+  }
   lastNavTheme = null;
   // 离开书架回到阅读主页时，恢复阅读主页的导航栏主题
   setNavigationBarTheme(currentTheme.value);
@@ -285,7 +297,11 @@ function handleSelectStory(story: CatalogItem) {
     duration: 1200,
   });
 
-  setTimeout(() => {
+  if (navTimer) {
+    clearTimeout(navTimer);
+  }
+  navTimer = setTimeout(() => {
+    navTimer = null;
     const pages = getCurrentPages();
     if (pages.length > 1) {
       uni.navigateBack();

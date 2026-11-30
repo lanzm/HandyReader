@@ -88,10 +88,10 @@ export function useFloatingGear(showDrawer: Ref<boolean>) {
     }
   };
 
-  const onGearChange = (e: any) => {
+  const onGearChange = (e: { detail?: { source?: string; x?: number; y?: number } }) => {
     if (e.detail?.source === 'touch') {
-      lastDragX.value = e.detail.x;
-      lastDragY.value = e.detail.y;
+      if (typeof e.detail.x === 'number') lastDragX.value = e.detail.x;
+      if (typeof e.detail.y === 'number') lastDragY.value = e.detail.y;
       isHiding.value = false;
     }
   };

@@ -146,19 +146,35 @@ const selectedWordData = ref<WordBubbleData | null>(null);
 
 // 气泡底部高斯模糊与滚动探针
 const hasScrollableContent = ref(false);
+let bubbleCheckTimer: ReturnType<typeof setTimeout> | null = null;
+
+interface ScrollFieldsResult {
+  scrollHeight?: number;
+  height?: number;
+}
+
+function clearBubbleCheckTimer() {
+  if (bubbleCheckTimer) {
+    clearTimeout(bubbleCheckTimer);
+    bubbleCheckTimer = null;
+  }
+}
 
 function checkBubbleScrollOverflow() {
   hasScrollableContent.value = false;
+  clearBubbleCheckTimer();
   nextTick(() => {
-    setTimeout(() => {
+    bubbleCheckTimer = setTimeout(() => {
+      bubbleCheckTimer = null;
       // #ifdef MP-WEIXIN || MP
       const query = uni.createSelectorQuery();
       const selector = activePhrase.value ? ".flow-word-section" : ".bubble-meaning";
       query
         .select(selector)
-        .fields({ size: true, scrollOffset: true }, (res: any) => {
-          if (res && typeof res.scrollHeight === "number" && typeof res.height === "number") {
-            hasScrollableContent.value = res.scrollHeight > res.height + 4;
+        .fields({ size: true, scrollOffset: true }, (res) => {
+          const info = res as ScrollFieldsResult | null;
+          if (info && typeof info.scrollHeight === "number" && typeof info.height === "number") {
+            hasScrollableContent.value = info.scrollHeight > info.height + 4;
           }
         })
         .exec();
@@ -195,6 +211,7 @@ const isAudioPlaying = ref(false);
 const currentPlayingWord = ref<string>("");
 
 function closeBubble() {
+  clearBubbleCheckTimer();
   bubbleVisible.value = false;
   activeWord.value = "";
   activeTokenIndex.value = -1;
@@ -276,11 +293,13 @@ onMounted(() => {
 
 onHide(() => {
   closeBubble();
+  clearBubbleCheckTimer();
   flushStoryProgress();
 });
 
 onUnmounted(() => {
   uni.offThemeChange(onSystemThemeChange);
+  clearBubbleCheckTimer();
   stopAudio();
   flushStoryProgress();
 });
@@ -330,8 +349,14 @@ const bgTokens = computed<TokenItem[]>(() => {
   return tokenizeParagraph(p.en);
 });
 
+interface TapEventLike {
+  detail?: { x?: number; y?: number };
+  touches?: Array<{ clientX?: number; clientY?: number }>;
+  changedTouches?: Array<{ clientX?: number; clientY?: number }>;
+}
+
 // 处理单词点击弹出轻量气泡 (全量统一走词典接口与本地双层缓存，并全自动嗅探语境词组)
-function handleWordTap(event: any, rawWord: string, tokenIndex?: number) {
+function handleWordTap(event: TapEventLike, rawWord: string, tokenIndex?: number) {
   if (preventClick.value) return;
   const cleaned = rawWord.replace(/^[^a-zA-Z]+|[^a-zA-Z]+$/g, "");
   if (!cleaned) return;
@@ -413,12 +438,12 @@ function handleWordTap(event: any, rawWord: string, tokenIndex?: number) {
   bubbleVisible.value = true;
 }
 
-function handleCardTouchStart(e: any) {
+function handleCardTouchStart(e: TouchEvent) {
   if (bubbleVisible.value) closeBubble();
   onCardTouchStart(e);
 }
 
-function handleDetailScroll(e: any) {
+function handleDetailScroll(e: { detail?: { scrollTop?: number } }) {
   if (bubbleVisible.value) closeBubble();
   onDetailScroll(e);
 }

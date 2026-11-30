@@ -108,6 +108,18 @@ export function getCachedMeaning(word: string): string | null {
   return null;
 }
 
+export interface YoudaoEcTrItem {
+  tr?: Array<{ l?: { i?: string[] } }>;
+}
+
+export interface YoudaoEcResponse {
+  ec?: {
+    word?: Array<{
+      trs?: YoudaoEcTrItem[];
+    }>;
+  };
+}
+
 /**
  * 方案 3A 主引擎：发起有道全量 EC 简明词典接口请求 (dicts=[["ec"]])
  * 返回各词性独立分行的完整释义，彻底无省略号截断
@@ -124,12 +136,12 @@ function fetchFromYoudaoEc(word: string): Promise<string | null> {
       timeout: 4500,
       success: (res) => {
         try {
-          const data = res.data as any;
+          const data = res.data as YoudaoEcResponse | undefined;
           const trs = data?.ec?.word?.[0]?.trs;
           if (Array.isArray(trs) && trs.length > 0) {
             const lines = trs
-              .map((t: any) => t?.tr?.[0]?.l?.i?.[0])
-              .filter(Boolean) as string[];
+              .map((t) => t?.tr?.[0]?.l?.i?.[0])
+              .filter((line): line is string => Boolean(line));
             if (lines.length > 0) {
               resolve(lines.join("\n"));
               return;
