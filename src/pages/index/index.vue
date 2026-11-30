@@ -134,6 +134,7 @@ const bubbleTop = ref(0);
 const bubbleBottom = ref(0);
 const bubbleArrowLeft = ref(0);
 const bubblePlacement = ref<"placement-top" | "placement-bottom">("placement-top");
+const bubbleMeaningMaxHeight = ref(180);
 interface WordBubbleData {
   word: string;
   meaning: string;
@@ -424,16 +425,23 @@ function handleWordTap(event: TapEventLike, rawWord: string, tokenIndex?: number
   // 箭头中心严格对齐触点 X，且限制在圆角安全范围内 (16px ~ bubbleW - 26px)
   bubbleArrowLeft.value = Math.max(16, Math.min(bubbleW - 26, touchX - left - 5));
 
-  // 垂直方向判断：命中词组时卡片略高，触发高度阈值适度调整为 210px
-  const triggerTopHeight = activePhrase.value ? 210 : 180;
-  if (touchY >= triggerTopHeight) {
+  // 垂直方向与最大高度自适应：确保气泡绝不顶出导航栏或超出视口边界
+  const spaceAbove = Math.max(0, touchY - 24);
+  const spaceBelow = Math.max(0, screenHeight - touchY - 28);
+  const neededTopHeight = activePhrase.value ? 290 : 255;
+
+  if (spaceAbove >= neededTopHeight || spaceAbove > spaceBelow) {
     bubblePlacement.value = "placement-top";
     bubbleBottom.value = Math.max(16, screenHeight - touchY + 12);
   } else {
-    // 距离顶部过近时在单词下方弹出 (placement-bottom)，顶部锚定在触点下方 14px
+    // 上方空间不足且下方更宽裕时，向下弹出 (placement-bottom)，顶部锚定在触点下方 14px
     bubblePlacement.value = "placement-bottom";
     bubbleTop.value = touchY + 14;
   }
+
+  const availableSpace = bubblePlacement.value === "placement-top" ? spaceAbove : spaceBelow;
+  const chromeHeight = activePhrase.value ? 108 : 66;
+  bubbleMeaningMaxHeight.value = Math.max(72, Math.min(180, availableSpace - chromeHeight));
 
   bubbleVisible.value = true;
 }
@@ -786,6 +794,7 @@ onShow(() => {
             scroll-y
             class="flow-word-section"
             :class="{ 'has-overflow': hasScrollableContent }"
+            :style="{ maxHeight: bubbleMeaningMaxHeight + 'px' }"
             @tap.stop="handlePlayBubbleAudio(selectedWordData.word)"
           >
             <text class="flow-word-label">{{ selectedWordData.word }}：</text>
@@ -800,6 +809,7 @@ onShow(() => {
             scroll-y
             class="bubble-meaning"
             :class="{ 'has-overflow': hasScrollableContent }"
+            :style="{ maxHeight: bubbleMeaningMaxHeight + 'px' }"
             @tap.stop="handlePlayBubbleAudio(selectedWordData.word)"
           >
             <text class="bubble-meaning-text">{{ selectedWordData.meaning }}</text>
