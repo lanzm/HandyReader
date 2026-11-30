@@ -69,6 +69,9 @@ function handleReadingProgressSwitch(e: any) {
 
 const GITHUB_URL = "https://github.com/lanzm/HandyReader";
 
+const WECHAT_ICON_SVG =
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iI2ZmZmZmZiI+PHBhdGggZD0iTTguNjkxIDIuMTg4QzMuODkxIDIuMTg4IDAgNS40NzggMCA5LjUzYzAgMi4yMTIgMS4xNyA0LjIwMyAzLjAwMiA1LjU1YS41OS41OSAwIDAgMSAuMjEzLjY2NWwtLjM5IDEuNDhjLS4wMTkuMDctLjA0OC4xNDEtLjA0OC4yMTMgMCAuMTYzLjEzLjI5NS4yOS4yOTVhLjMyNi4zMjYgMCAwIDAgLjE1MS0uMDRsMS45OC0xLjAyYS43MjIuNzIyIDAgMCAxIC40OS0uMDdjMS4wMDIuMjUgMi4wMTIuMzggMy4wNDIuMzguMyAwIC42LS4wMS44OS0uMDRhNi4wNyA2LjA3IDAgMCAxLS4yMi0xLjYxYzAtMy41MiAzLjMyLTYuMzggNy40MS02LjM4LjQxIDAgLjgxLjAzIDEuMjEuMDlDMTcuMDYgNS44NiAxMy4yIDIuMTg4IDguNjkgMi4xODh6bS0yLjYgNC4zODJjLjU3IDAgMS4wNC40NyAxLjA0IDEuMDQgMCAuNTgtLjQ3IDEuMDUtMS4wNCAxLjA1LS41OCAwLTEuMDUtLjQ3LTEuMDUtMS4wNSAwLS41Ny40Ny0xLjA0IDEuMDUtMS4wNHptNS4yIDBjLjU4IDAgMS4wNS40NyAxLjA1IDEuMDQgMCAuNTgtLjQ3IDEuMDUtMS4wNSAxLjA1LS41NyAwLTEuMDQtLjQ3LTEuMDQtMS4wNSAwLS41Ny40Ny0xLjA0IDEuMDQtMS4wNHptNC44MiA0LjE0OGMtMy42IDAtNi41MiAyLjQ3LTYuNTIgNS41MiAwIDMuMDUgMi45MiA1LjUyIDYuNTIgNS41Mi43OCAwIDEuNTQtLjExIDIuMjYtLjMxYS41OC41OCAwIDAgMSAuNDEuMDVsMS41My43OWEuMjUuMjUgMCAwIDAgLjEyLjAzYy4xMiAwIC4yMi0uMS4yMi0uMjMgMC0uMDUtLjAyLS4xMS0uMDQtLjE2bC0uMy0xLjE1YS40Ni40NiAwIDAgMSAuMTYtLjUxYzEuNDItMS4wNCAyLjMzLTIuNTggMi4zMy00LjI5IDAtMy4wNS0yLjkyLTUuNTItNi41Mi01LjUyem0tMi4wOCAzLjM4Yy40NSAwIC44MS4zNi44MS44MSAwIC40NC0uMzYuODEtLjgxLjgxYS44MS44MSAwIDAgMS0uODEtLjgxYzAtLjQ1LjM2LS44MS44MS0uODF6bTQuMTYgMGMuNDQgMCAuODEuMzYuODEuODEgMCAuNDQtLjM3LjgxLS44MS44MWEuODEuODEgMCAwIDEtLjgxLS44MWMwLS40NS4zNy0uODEuODEtLjgxeiIvPjwvc3ZnPg==";
+
 const FEEDBACK_ICON_SVG =
   "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmZmZmIiBzdHJva2Utd2lkdGg9IjIiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCI+PHBhdGggZD0iTTIxIDExLjVhOC4zOCA4LjM4IDAgMCAxLS45IDMuOCA4LjUgOC41IDAgMCAxLTcuNiA0LjcgOC4zOCA4LjM4IDAgMCAxLTMuOC0uOUwzIDIxbDEuOS01LjdhOC4zOCA4LjM4IDAgMCAxLS45LTMuOCA4LjUgOC41IDAgMCAxIDQuNy03LjYgOC4zOCA4LjM4IDAgMCAxIDMuOC0uOWguNWE4LjQ4IDguNDggMCAwIDEgOCA4di41eiIvPjxsaW5lIHgxPSIxMiIgeTE9IjgiIHgyPSIxMiIgeTI9IjEyIi8+PGxpbmUgeDE9IjEyIiB5MT0iMTYiIHgyPSIxMi4wMSIgeTI9IjE2Ii8+PC9zdmc+";
 
@@ -266,7 +269,24 @@ function handleCopyGithub() {
             <view class="mb-4">
               <text class="section-label-style">支持与反馈</text>
               <view class="flex flex-col gap-2.5">
-                <!-- 1. 微信官方反馈通道 (Native open-type="feedback") -->
+                <!-- 1. 推荐给阅读好友 (Native open-type="share") -->
+                <button class="drawer-action-btn" open-type="share">
+                  <view class="action-icon-box wechat-bg">
+                    <image :src="WECHAT_ICON_SVG" class="action-svg-icon" mode="aspectFit" />
+                  </view>
+                  <view class="flex flex-col gap-0.5 flex-1 min-w-0">
+                    <view class="flex items-center gap-1.5 flex-nowrap">
+                      <text class="text-sm font-semibold text-[var(--ej-text-primary)] truncate">推荐给阅读好友</text>
+                      <text class="badge-tag share-tag">共读经典</text>
+                    </view>
+                    <text class="text-[11px] text-[var(--ej-text-muted)] truncate leading-tight">纯粹离线 · 无广无登录 · 碎片时间读原著</text>
+                  </view>
+                  <view class="action-pill share-pill">
+                    <text class="text-[11px] font-semibold text-[#07C160]">去分享</text>
+                  </view>
+                </button>
+
+                <!-- 2. 微信官方反馈通道 (Native open-type="feedback") -->
                 <button class="drawer-action-btn" open-type="feedback">
                   <view class="action-icon-box feedback-bg">
                     <image :src="FEEDBACK_ICON_SVG" class="action-svg-icon" mode="aspectFit" />
@@ -593,6 +613,10 @@ function handleCopyGithub() {
   flex-shrink: 0;
 }
 
+.action-icon-box.wechat-bg {
+  background-color: #07C160;
+}
+
 .action-icon-box.feedback-bg {
   background-color: #6366F1;
 }
@@ -615,6 +639,11 @@ function handleCopyGithub() {
   white-space: nowrap;
   flex-shrink: 0;
   line-height: 1.2;
+}
+
+.badge-tag.share-tag {
+  background-color: rgba(7, 193, 96, 0.1);
+  color: #07C160;
 }
 
 .badge-tag.feedback-tag {
@@ -643,6 +672,10 @@ function handleCopyGithub() {
   flex-shrink: 0;
   align-self: center;
   box-sizing: border-box;
+}
+
+.action-pill.share-pill {
+  background-color: rgba(7, 193, 96, 0.1);
 }
 
 .action-pill.feedback-pill {
