@@ -13,6 +13,7 @@ import { useParagraphDeck } from "@/composables/useParagraphDeck";
 import { fetchWordMeaning, getCachedMeaning } from "@/utils/dictionary";
 import { detectContextPhrase, type DetectedPhrase, type TokenItem } from "@/utils/phraseDetector";
 import { playPronunciation, stopAudio } from "@/utils/audioPlayer";
+import { flushStoryProgress } from "@/utils/readingProgress";
 import commonUtil from "@/utils/commonUtil";
 
 const CURRENT_STORY_STORAGE_KEY = "handy_reader_current_story_id";
@@ -275,11 +276,13 @@ onMounted(() => {
 
 onHide(() => {
   closeBubble();
+  flushStoryProgress();
 });
 
 onUnmounted(() => {
   uni.offThemeChange(onSystemThemeChange);
   stopAudio();
+  flushStoryProgress();
 });
 
 // 计算正文字体样式 (针对文学原著优化字号与行高黄金比例)

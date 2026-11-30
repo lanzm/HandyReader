@@ -31,9 +31,11 @@ export interface YoudaoSuggestResponse {
 }
 
 const DICT_CACHE_STORAGE_KEY = "handy_reader_dict_cache_v2";
+const MAX_DICT_CACHE_SIZE = 1000;
 
-// 内存二级缓存，提升同会话高频查词速度
+// 内存二级缓存（按访问顺序维护真正的 LRU），提升同会话高频查词速度
 const memoryDictCache = new Map<string, string>();
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
 function loadStorageCache(): Record<string, string> {
   try {
@@ -48,33 +50,62 @@ function loadStorageCache(): Record<string, string> {
 try {
   const diskCache = loadStorageCache();
   for (const [key, value] of Object.entries(diskCache)) {
-    memoryDictCache.set(key.toLowerCase(), value);
+    if (typeof value === "string") {
+      memoryDictCache.set(key.toLowerCase(), value);
+    }
   }
 } catch {
   // ignore
 }
 
-function saveToDiskCache(word: string, explain: string) {
+function flushDiskCache(): void {
   try {
-    const diskCache = loadStorageCache();
-    diskCache[word.toLowerCase()] = explain;
-    // 限制本地缓存条目数上限（如 1000 词），避免 Storage 膨胀
-    const keys = Object.keys(diskCache);
-    if (keys.length > 1000) {
-      delete diskCache[keys[0]];
-    }
-    uni.setStorageSync(DICT_CACHE_STORAGE_KEY, diskCache);
+    const obj: Record<string, string> = {};
+    memoryDictCache.forEach((value, key) => {
+      obj[key] = value;
+    });
+    uni.setStorageSync(DICT_CACHE_STORAGE_KEY, obj);
   } catch (error) {
     console.warn("[Dictionary] Failed to persist cache:", error);
   }
 }
 
+function schedulePersistCache(): void {
+  if (persistTimer) {
+    clearTimeout(persistTimer);
+  }
+  persistTimer = setTimeout(() => {
+    persistTimer = null;
+    flushDiskCache();
+  }, 500);
+}
+
+function setCacheWithLRU(word: string, explain: string): void {
+  const key = word.toLowerCase();
+  if (memoryDictCache.has(key)) {
+    memoryDictCache.delete(key);
+  } else if (memoryDictCache.size >= MAX_DICT_CACHE_SIZE) {
+    const oldestKey = memoryDictCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      memoryDictCache.delete(oldestKey);
+    }
+  }
+  memoryDictCache.set(key, explain);
+  schedulePersistCache();
+}
+
 /**
- * 同步检查内存缓存中是否已有该词释义
+ * 同步检查内存缓存中是否已有该词释义（命中时顺便更新 LRU 活跃度）
  */
 export function getCachedMeaning(word: string): string | null {
   const normalized = word.trim().toLowerCase();
-  return memoryDictCache.get(normalized) ?? null;
+  const cached = memoryDictCache.get(normalized);
+  if (cached !== undefined) {
+    memoryDictCache.delete(normalized);
+    memoryDictCache.set(normalized, cached);
+    return cached;
+  }
+  return null;
 }
 
 /**
@@ -158,16 +189,16 @@ export async function fetchWordMeaning(word: string): Promise<string | null> {
   if (!normalized) return null;
 
   // 1. 优先读取内存缓存
-  if (memoryDictCache.has(normalized)) {
-    return memoryDictCache.get(normalized) ?? null;
+  const cached = getCachedMeaning(normalized);
+  if (cached !== null) {
+    return cached;
   }
 
   // 2. 优先发起有道全量 EC 简明词典接口请求 (全量无截断，分词性分行)
   try {
     const fullMeaning = await fetchFromYoudaoEc(normalized);
     if (fullMeaning) {
-      memoryDictCache.set(normalized, fullMeaning);
-      saveToDiskCache(normalized, fullMeaning);
+      setCacheWithLRU(normalized, fullMeaning);
       return fullMeaning;
     }
   } catch (e) {
@@ -179,8 +210,7 @@ export async function fetchWordMeaning(word: string): Promise<string | null> {
     const fallbackMeaning = await fetchFromYoudaoSuggest(normalized);
     if (fallbackMeaning) {
       const cleanMeaning = fallbackMeaning.replace(/(?:\.\.\.|…)+$/g, "").trim();
-      memoryDictCache.set(normalized, cleanMeaning);
-      saveToDiskCache(normalized, cleanMeaning);
+      setCacheWithLRU(normalized, cleanMeaning);
       return cleanMeaning;
     }
   } catch (e) {

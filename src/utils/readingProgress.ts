@@ -8,19 +8,57 @@ export interface StoryProgressData {
 
 const STORY_PROGRESS_STORAGE_KEY = "handy_reader_story_progress";
 
-/**
- * 获取所有书籍的历史阅读进度字典
- */
-export function getAllStoryProgress(): Record<string, StoryProgressData> {
+let memoryProgressCache: Record<string, StoryProgressData> | null = null;
+let progressPersistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function ensureProgressCache(): Record<string, StoryProgressData> {
+  if (memoryProgressCache !== null) {
+    return memoryProgressCache;
+  }
   try {
     const raw = uni.getStorageSync(STORY_PROGRESS_STORAGE_KEY);
     if (raw && typeof raw === "object") {
-      return raw as Record<string, StoryProgressData>;
+      memoryProgressCache = { ...(raw as Record<string, StoryProgressData>) };
+      return memoryProgressCache;
     }
   } catch (e) {
     console.error("Failed to read reading progress from storage", e);
   }
-  return {};
+  memoryProgressCache = {};
+  return memoryProgressCache;
+}
+
+/**
+ * 立即将内存中的进度字典同步落盘
+ */
+export function flushStoryProgress(): void {
+  if (progressPersistTimer) {
+    clearTimeout(progressPersistTimer);
+    progressPersistTimer = null;
+  }
+  if (memoryProgressCache === null) return;
+  try {
+    uni.setStorageSync(STORY_PROGRESS_STORAGE_KEY, memoryProgressCache);
+  } catch (e) {
+    console.error("Failed to save reading progress to storage", e);
+  }
+}
+
+function scheduleProgressFlush(): void {
+  if (progressPersistTimer) {
+    clearTimeout(progressPersistTimer);
+  }
+  progressPersistTimer = setTimeout(() => {
+    progressPersistTimer = null;
+    flushStoryProgress();
+  }, 300);
+}
+
+/**
+ * 获取所有书籍的历史阅读进度字典
+ */
+export function getAllStoryProgress(): Record<string, StoryProgressData> {
+  return { ...ensureProgressCache() };
 }
 
 /**
@@ -28,7 +66,7 @@ export function getAllStoryProgress(): Record<string, StoryProgressData> {
  */
 export function getStoryProgress(storyId: string): StoryProgressData {
   if (!storyId) return { index: 0, finished: false, readCount: 0 };
-  const all = getAllStoryProgress();
+  const all = ensureProgressCache();
   const found = all[storyId];
   if (found && typeof found.index === "number") {
     const isFin = Boolean(found.finished);
@@ -46,33 +84,34 @@ export function getStoryProgress(storyId: string): StoryProgressData {
 
 /**
  * 实时保存指定书籍的阅读进度
- * 当某次阅读到达全篇结尾（finished === true），自动使累计完读次数 readCount + 1
+ * 普通翻页采用 300ms 防抖落盘减少主线程阻塞；当到达全篇结尾（finished === true）时立即同步落盘并累计完读次数
  */
 export function saveStoryProgress(storyId: string, index: number, finished = false): void {
   if (!storyId) return;
-  try {
-    const all = getAllStoryProgress();
-    const prev = all[storyId];
-    const prevFinished = Boolean(prev?.finished);
-    let readCount = typeof prev?.readCount === "number" ? prev.readCount : (prevFinished ? 1 : 0);
-    let lastFinishedAt = prev?.lastFinishedAt;
+  const all = ensureProgressCache();
+  const prev = all[storyId];
+  const prevFinished = Boolean(prev?.finished);
+  let readCount = typeof prev?.readCount === "number" ? prev.readCount : (prevFinished ? 1 : 0);
+  let lastFinishedAt = prev?.lastFinishedAt;
 
-    // 当本次触发完成，且之前并未处于本轮完成状态时，累计完读次数 +1
-    if (finished && !prevFinished) {
-      readCount += 1;
-      lastFinishedAt = Date.now();
-    }
+  // 当本次触发完成，且之前并未处于本轮完成状态时，累计完读次数 +1
+  if (finished && !prevFinished) {
+    readCount += 1;
+    lastFinishedAt = Date.now();
+  }
 
-    all[storyId] = {
-      index: Math.max(0, index),
-      finished,
-      readCount,
-      lastFinishedAt,
-      updatedAt: Date.now(),
-    };
-    uni.setStorageSync(STORY_PROGRESS_STORAGE_KEY, all);
-  } catch (e) {
-    console.error("Failed to save reading progress to storage", e);
+  all[storyId] = {
+    index: Math.max(0, index),
+    finished,
+    readCount,
+    lastFinishedAt,
+    updatedAt: Date.now(),
+  };
+
+  if (finished) {
+    flushStoryProgress();
+  } else {
+    scheduleProgressFlush();
   }
 }
 
@@ -82,23 +121,19 @@ export function saveStoryProgress(storyId: string, index: number, finished = fal
  */
 export function resetStoryProgress(storyId: string): void {
   if (!storyId) return;
-  try {
-    const all = getAllStoryProgress();
-    const prev = all[storyId];
-    const prevFinished = Boolean(prev?.finished);
-    const readCount = typeof prev?.readCount === "number" ? prev.readCount : (prevFinished ? 1 : 0);
+  const all = ensureProgressCache();
+  const prev = all[storyId];
+  const prevFinished = Boolean(prev?.finished);
+  const readCount = typeof prev?.readCount === "number" ? prev.readCount : (prevFinished ? 1 : 0);
 
-    all[storyId] = {
-      index: 0,
-      finished: false,
-      readCount, // 保持已读完次数不变！
-      lastFinishedAt: prev?.lastFinishedAt,
-      updatedAt: Date.now(),
-    };
-    uni.setStorageSync(STORY_PROGRESS_STORAGE_KEY, all);
-  } catch (e) {
-    console.error("Failed to reset reading progress in storage", e);
-  }
+  all[storyId] = {
+    index: 0,
+    finished: false,
+    readCount, // 保持已读完次数不变！
+    lastFinishedAt: prev?.lastFinishedAt,
+    updatedAt: Date.now(),
+  };
+  flushStoryProgress();
 }
 
 /**
