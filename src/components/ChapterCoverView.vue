@@ -26,6 +26,15 @@ defineProps<Props>();
   </view>
 </template>
 
+<style>
+:host {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+</style>
+
 <style scoped>
 .chapter-cover-view {
   flex: 1;

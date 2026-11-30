@@ -21,6 +21,13 @@ defineProps<Props>();
   </view>
 </template>
 
+<style>
+:host {
+  display: block;
+  width: 100%;
+}
+</style>
+
 <style scoped>
 .reading-progress-block {
   width: 100%;
