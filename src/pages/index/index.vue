@@ -312,6 +312,19 @@ function tokenizeParagraph(text: string): TokenItem[] {
   });
 }
 
+// 缓存当前卡片与底层候场卡片的分词结果，避免拖拽、气泡弹窗或译文展开等高频重绘时重复正则切分
+const currentTokens = computed<TokenItem[]>(() => {
+  const p = currentParagraph.value;
+  if (!p?.en || p.isBookCover || p.isChapterHeader) return [];
+  return tokenizeParagraph(p.en);
+});
+
+const bgTokens = computed<TokenItem[]>(() => {
+  const p = bgParagraph.value;
+  if (!p?.en || p.isBookCover || p.isChapterHeader) return [];
+  return tokenizeParagraph(p.en);
+});
+
 // 处理单词点击弹出轻量气泡 (全量统一走词典接口与本地双层缓存，并全自动嗅探语境词组)
 function handleWordTap(event: any, rawWord: string, tokenIndex?: number) {
   if (preventClick.value) return;
@@ -327,10 +340,9 @@ function handleWordTap(event: any, rawWord: string, tokenIndex?: number) {
   activeTokenIndex.value = typeof tokenIndex === "number" ? tokenIndex : -1;
   activeWord.value = cleaned;
 
-  // 1. 全自动智能嗅探当前段落语境下的词组搭配 (0ms 离线匹配)
-  if (typeof tokenIndex === "number" && currentParagraph.value?.en) {
-    const allTokens = tokenizeParagraph(currentParagraph.value.en);
-    activePhrase.value = detectContextPhrase(allTokens, tokenIndex);
+  // 1. 全自动智能嗅探当前段落语境下的词组搭配 (0ms 离线匹配，直接复用已缓存分词)
+  if (typeof tokenIndex === "number" && currentTokens.value.length > 0) {
+    activePhrase.value = detectContextPhrase(currentTokens.value, tokenIndex);
   } else {
     activePhrase.value = null;
   }
@@ -358,10 +370,8 @@ function handleWordTap(event: any, rawWord: string, tokenIndex?: number) {
     });
   }
 
-  // 3. 获取视口尺寸并精确计算气泡位置
-  const sysInfo = uni.getSystemInfoSync();
-  const screenWidth = sysInfo.windowWidth || 375;
-  const screenHeight = sysInfo.windowHeight || 667;
+  // 3. 获取视口尺寸并精确计算气泡位置 (复用 getWindowInfo 兼容封装，避免调用废弃的 getSystemInfoSync)
+  const { windowWidth: screenWidth, windowHeight: screenHeight } = commonUtil.getWindowDimensions();
 
   // 提取精确触点坐标 (优先取有值的有效数值)
   const rawX = typeof event?.detail?.x === "number" && event.detail.x > 0
@@ -529,7 +539,7 @@ onShow(() => {
         <!-- 场景 B：中间正文内容 (静态预览 · 自然排版) -->
         <view v-else class="card-scroll-view px-6 flex-1 w-full box-border">
           <view class="en-text-box" :style="fontSizeStyle">
-            <template v-for="(token, tIdx) in tokenizeParagraph(bgParagraph.en)" :key="tIdx">
+            <template v-for="(token, tIdx) in bgTokens" :key="tIdx">
               <text v-if="!token.isWord">{{ token.raw }}</text>
               <text v-else class="word-token">
                 {{ token.raw }}
@@ -662,7 +672,7 @@ onShow(() => {
         >
           <!-- 英文正文文本流 (100% 完整连贯自然段落，两端齐行，零多余切断) -->
           <view class="en-text-box" :style="fontSizeStyle">
-            <template v-for="(token, tIdx) in tokenizeParagraph(currentParagraph.en)" :key="tIdx">
+            <template v-for="(token, tIdx) in currentTokens" :key="tIdx">
               <!-- 空格与标点 -->
               <text v-if="!token.isWord">{{ token.raw }}</text>
 
