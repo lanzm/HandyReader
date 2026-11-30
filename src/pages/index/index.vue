@@ -4,7 +4,9 @@ import { onShow, onLoad, onHide, onShareAppMessage, onShareTimeline } from "@dcl
 import type { Story } from "@/types/reader";
 import { storiesMap } from "@/data/stories";
 import SettingsDrawer from "@/components/SettingsDrawer.vue";
-import BookCover from "@/components/BookCover.vue";
+import FinishCardContent from "@/components/FinishCardContent.vue";
+import ChapterCoverView from "@/components/ChapterCoverView.vue";
+import ReadingProgressBar from "@/components/ReadingProgressBar.vue";
 import { currentTheme, currentFontSize, setTheme, setFontSize, setNavigationBarTheme } from "@/utils/theme";
 import { useFloatingGear } from "@/composables/useFloatingGear";
 import { useParagraphDeck } from "@/composables/useParagraphDeck";
@@ -487,54 +489,22 @@ onShow(() => {
       :style="bgCardStyle"
     >
       <!-- 底层为完读成就卡 (像第 N+1 张物理卡片一样在底层候场就位) -->
-      <view v-if="isBgFinished" class="finish-card-view px-6 flex-1 flex flex-col justify-between">
-        <view class="finish-body flex-1 flex flex-col items-center justify-center">
-          <view class="finish-cover-box">
-            <BookCover :story="currentStory" size="lg" />
-          </view>
-          <text class="finish-title-zh">《{{ currentStory.titleZh }}》</text>
-          <text class="finish-title-en">{{ currentStory.title }} · {{ displayAuthor }}</text>
-          <view class="finish-stats-line">
-            <text class="finish-celebrate-mark">🎉</text>
-            <text class="finish-stats-text">
-              {{ nextReadCount > 1 ? `已完成第 ${nextReadCount} 遍精读` : '全篇精读完成' }} · {{ currentStory.wordCount }} 词 · {{ totalParagraphs }} 段落
-            </text>
-            <text class="finish-celebrate-mark">🎉</text>
-          </view>
-        </view>
-        <view class="finish-footer w-full pb-1">
-          <view class="finish-btn-row flex gap-2.5 w-full pointer-events-none">
-            <view class="card-btn-half btn-primary flex-1">
-              分享给好友
-            </view>
-            <view class="card-btn-half btn-secondary flex-1">
-              挑选新书 ›
-            </view>
-          </view>
-        </view>
-      </view>
+      <FinishCardContent
+        v-if="isBgFinished"
+        :story="currentStory"
+        :display-author="displayAuthor"
+        :read-count="nextReadCount"
+        :total-paragraphs="totalParagraphs"
+        is-preview
+      />
 
       <!-- 普通段落底层预览 -->
       <template v-else-if="bgParagraph">
         <!-- 场景 A：独立封面页 / 章节扉页（垂直水平居中排版） -->
-        <view
+        <ChapterCoverView
           v-if="bgParagraph.isBookCover || bgParagraph.isChapterHeader"
-          class="chapter-cover-view"
-        >
-          <view v-if="bgParagraph.chapterNum || bgParagraph.tagline" class="chapter-badge">
-            {{ bgParagraph.chapterNum || bgParagraph.tagline }}
-          </view>
-          <text class="chapter-title-en">
-            {{ bgParagraph.titleEn || bgParagraph.chapterTitleEn || bgParagraph.en }}
-          </text>
-          <view class="chapter-decor-line" />
-          <text class="chapter-title-zh">
-            {{ bgParagraph.titleZh ? `《${bgParagraph.titleZh}》` : (bgParagraph.chapterTitleZh || bgParagraph.zh) }}
-          </text>
-          <text v-if="bgParagraph.author" class="chapter-author">
-            {{ bgParagraph.author }}
-          </text>
-        </view>
+          :paragraph="bgParagraph"
+        />
 
         <!-- 场景 B：中间正文内容 (静态预览 · 自然排版) -->
         <view v-else class="card-scroll-view px-6 flex-1 w-full box-border">
@@ -577,15 +547,13 @@ onShow(() => {
         <!-- 底部操作栏 (方案 A：微进度条 + 对称平衡) -->
         <view class="card-footer px-6 mt-3 shrink-0">
           <!-- 方案 A：阅读进度指示模块 (可开启/关闭，直接绑定底层卡片自身的段落序号) -->
-          <view v-if="showReadingProgress && bgParagraph" class="reading-progress-block">
-            <view class="progress-meta-row flex justify-between items-center mb-1.5">
-              <text class="progress-label-index">段落 {{ bgParagraph.index }} / {{ totalParagraphs }}</text>
-              <text class="progress-label-percent">{{ getProgressPercent(bgParagraph.index) }}% · {{ getRemainingMinutesText(bgParagraph.index) }}</text>
-            </view>
-            <view class="progress-track">
-              <view class="progress-fill" :style="{ width: getProgressPercent(bgParagraph.index) + '%' }" />
-            </view>
-          </view>
+          <ReadingProgressBar
+            v-if="showReadingProgress && bgParagraph"
+            :paragraph-index="bgParagraph.index"
+            :total-paragraphs="totalParagraphs"
+            :percent="getProgressPercent(bgParagraph.index)"
+            :remaining-text="getRemainingMinutesText(bgParagraph.index)"
+          />
 
           <view class="w-full">
             <view class="card-btn btn-primary w-full text-base">下一段</view>
@@ -604,62 +572,22 @@ onShow(() => {
       @touchend="onCardTouchEnd"
     >
       <!-- 完读成就状态 (高级极简留白，统一按钮与零冗余信息) -->
-      <view v-if="isFinished" class="finish-card-view px-6 flex-1 flex flex-col justify-between">
-        <!-- 核心内容区：大尺寸 3D 实体书封与典雅书名，充裕留白 -->
-        <view class="finish-body flex-1 flex flex-col items-center justify-center">
-          <!-- 3D 实体书封 -->
-          <view class="finish-cover-box">
-            <BookCover :story="currentStory" size="lg" />
-          </view>
-
-          <!-- 书名与作者 -->
-          <text class="finish-title-zh">《{{ currentStory.titleZh }}》</text>
-          <text class="finish-title-en">{{ currentStory.title }} · {{ displayAuthor }}</text>
-
-          <!-- 极简单行完读成就指标 (前后均带 🎉 庆祝微标) -->
-          <view class="finish-stats-line">
-            <text class="finish-celebrate-mark">🎉</text>
-            <text class="finish-stats-text">
-              {{ (readCount || 1) > 1 ? `已完成第 ${readCount} 遍精读` : '全篇精读完成' }} · {{ currentStory.wordCount }} 词 · {{ totalParagraphs }} 段落
-            </text>
-            <text class="finish-celebrate-mark">🎉</text>
-          </view>
-        </view>
-
-        <!-- 底部固定操作栏：方案一（双主并排：分享好友 + 挑选新书） -->
-        <view class="finish-footer w-full pb-1">
-          <view class="finish-btn-row flex gap-2.5 w-full">
-            <button open-type="share" class="card-btn-half btn-primary flex-1">
-              分享给好友
-            </button>
-            <view class="card-btn-half btn-secondary flex-1" @tap.stop="handleGoToBookshelf">
-              挑选新书 ›
-            </view>
-          </view>
-        </view>
-      </view>
+      <FinishCardContent
+        v-if="isFinished"
+        :story="currentStory"
+        :display-author="displayAuthor"
+        :read-count="readCount || 1"
+        :total-paragraphs="totalParagraphs"
+        @go-to-bookshelf="handleGoToBookshelf"
+      />
 
       <!-- 正常段落卡片内容 -->
       <template v-else-if="currentParagraph">
         <!-- 场景 A：独立封面页 / 章节扉页（垂直水平居中排版） -->
-        <view
+        <ChapterCoverView
           v-if="currentParagraph.isBookCover || currentParagraph.isChapterHeader"
-          class="chapter-cover-view"
-        >
-          <view v-if="currentParagraph.chapterNum || currentParagraph.tagline" class="chapter-badge">
-            {{ currentParagraph.chapterNum || currentParagraph.tagline }}
-          </view>
-          <text class="chapter-title-en">
-            {{ currentParagraph.titleEn || currentParagraph.chapterTitleEn || currentParagraph.en }}
-          </text>
-          <view class="chapter-decor-line" />
-          <text class="chapter-title-zh">
-            {{ currentParagraph.titleZh ? `《${currentParagraph.titleZh}》` : (currentParagraph.chapterTitleZh || currentParagraph.zh) }}
-          </text>
-          <text v-if="currentParagraph.author" class="chapter-author">
-            {{ currentParagraph.author }}
-          </text>
-        </view>
+          :paragraph="currentParagraph"
+        />
 
         <!-- 场景 B：卡片可滚动正文内容区 (card-scroll-view) -->
         <scroll-view
@@ -734,15 +662,13 @@ onShow(() => {
         <!-- 卡片底部固定操作栏 (方案 A：微进度条 + 对称平衡) -->
         <view class="card-footer px-6 mt-3 shrink-0">
           <!-- 方案 A：阅读进度指示模块 (可开启/关闭，直接绑定顶层卡片自身的段落序号) -->
-          <view v-if="showReadingProgress && currentParagraph" class="reading-progress-block">
-            <view class="progress-meta-row flex justify-between items-center mb-1.5">
-              <text class="progress-label-index">段落 {{ currentParagraph.index }} / {{ totalParagraphs }}</text>
-              <text class="progress-label-percent">{{ getProgressPercent(currentParagraph.index) }}% · {{ getRemainingMinutesText(currentParagraph.index) }}</text>
-            </view>
-            <view class="progress-track">
-              <view class="progress-fill" :style="{ width: getProgressPercent(currentParagraph.index) + '%' }" />
-            </view>
-          </view>
+          <ReadingProgressBar
+            v-if="showReadingProgress && currentParagraph"
+            :paragraph-index="currentParagraph.index"
+            :total-paragraphs="totalParagraphs"
+            :percent="getProgressPercent(currentParagraph.index)"
+            :remaining-text="getRemainingMinutesText(currentParagraph.index)"
+          />
 
           <!-- 操作按钮 (单主按钮全宽，对齐极简规范 的下一个按钮) -->
           <view class="w-full">
@@ -1097,46 +1023,6 @@ view, text, button, image, scroll-view, movable-area, movable-view {
   color: var(--ej-color-brand);
 }
 
-/* 方案 A：阅读进度条与元数据 (对齐极简规范 质感) */
-.reading-progress-block {
-  width: 100%;
-  margin-bottom: 12px;
-}
-
-.progress-meta-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  line-height: 1.2;
-}
-
-.progress-label-index {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--ej-text-secondary);
-  letter-spacing: 0.3px;
-}
-
-.progress-label-percent {
-  font-size: 11px;
-  color: var(--ej-text-muted);
-}
-
-.progress-track {
-  width: 100%;
-  height: 3px;
-  background-color: var(--ej-border);
-  border-radius: 9999px;
-  overflow: hidden;
-  margin-top: 6px;
-}
-
-.progress-fill {
-  height: 100%;
-  background-color: var(--ej-color-brand);
-  border-radius: 9999px;
-}
-
 /* 底部操作区与序列编号 */
 .card-seq-text {
   font-size: 13px;
@@ -1181,174 +1067,6 @@ view, text, button, image, scroll-view, movable-area, movable-view {
 .btn-secondary-hover {
   background-color: var(--ej-bg-sub);
   transform: scale(0.985);
-}
-
-/* 章节独立居中扉页卡片 */
-.chapter-cover-view {
-  flex: 1;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 0 48rpx;
-  box-sizing: border-box;
-}
-
-.chapter-badge {
-  font-family: ui-monospace, monospace;
-  font-size: 26rpx;
-  font-weight: 700;
-  letter-spacing: 6rpx;
-  text-transform: uppercase;
-  color: var(--ej-text-secondary);
-  opacity: 0.85;
-  margin-bottom: 24rpx;
-}
-
-.chapter-title-en {
-  font-family: "Noto Serif SC", Georgia, "Times New Roman", serif;
-  font-size: 44rpx;
-  font-weight: 700;
-  color: var(--ej-text-primary);
-  line-height: 1.35;
-  margin-bottom: 32rpx;
-  max-width: 90%;
-  word-break: break-word;
-}
-
-.chapter-decor-line {
-  width: 96rpx;
-  height: 2rpx;
-  background-color: var(--ej-border, #E7E4DC);
-  margin-bottom: 32rpx;
-  opacity: 0.8;
-}
-
-.chapter-title-zh {
-  font-family: "Noto Serif SC", "Songti SC", STSong, serif;
-  font-size: 32rpx;
-  font-weight: 600;
-  color: var(--ej-text-secondary);
-  letter-spacing: 1rpx;
-  max-width: 90%;
-}
-
-.chapter-author {
-  font-family: "Noto Serif SC", "Songti SC", STSong, serif;
-  font-size: 26rpx;
-  color: var(--ej-text-secondary);
-  opacity: 0.75;
-  margin-top: 18rpx;
-  letter-spacing: 0.5rpx;
-}
-
-/* 完读成就卡片 (高级极简留白、沉静书香质感) */
-.finish-card-view {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  box-sizing: border-box;
-}
-
-.finish-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  padding: 0 0 64px 0; /* 视觉中心黄金分割上提 (Optical Centering)，消除底部操作按钮带来的下沉感 */
-}
-
-.finish-cover-box {
-  margin-bottom: 22px;
-  filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.22));
-  transition: transform 0.2s;
-}
-
-.finish-title-zh {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--ej-text-primary);
-  letter-spacing: 0.5px;
-  margin-bottom: 6px;
-  text-align: center;
-}
-
-.finish-title-en {
-  font-size: 13px;
-  font-style: italic;
-  font-family: Georgia, "Times New Roman", serif;
-  color: var(--ej-text-secondary);
-  margin-bottom: 14px;
-  text-align: center;
-  max-width: 90%;
-}
-
-.finish-stats-line {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 12.5px;
-  color: var(--ej-text-secondary);
-  letter-spacing: 0.3px;
-  font-weight: 500;
-  text-align: center;
-}
-
-.finish-celebrate-mark {
-  font-size: 13px;
-  line-height: 1;
-}
-
-.finish-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  padding-bottom: 4px;
-}
-
-.finish-btn-row {
-  display: flex;
-  gap: 10px;
-  width: 100%;
-}
-
-.card-btn-half {
-  flex: 1;
-  height: 44px;
-  border-radius: 12px;
-  font-size: 14.5px;
-  font-weight: 700;
-  text-align: center;
-  box-sizing: border-box;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.card-btn-half:active {
-  transform: scale(0.985);
-}
-
-/* 微信原生分享按钮对齐 card-btn-half */
-button.card-btn-half {
-  margin: 0;
-  padding: 0;
-  border: none;
-  outline: none;
-  line-height: normal;
-}
-button.card-btn-half::after {
-  border: none;
 }
 
 /* 激活态单词高亮 */
